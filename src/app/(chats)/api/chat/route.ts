@@ -1,3 +1,4 @@
+import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/db";
 import { google } from "@ai-sdk/google";
 import {
@@ -7,7 +8,8 @@ import {
   smoothStream,
 } from "ai";
 import { chats, messages as _messages } from "@/lib/db/schema";
-import { and, count as _count, eq, gte } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { reserve } from "@/lib/usage/quota";
 import { NextResponse } from "next/server";
 
 // Allow streaming responses up to 30 seconds
@@ -32,42 +34,19 @@ function uiMessageToString(message: UIMessage): string {
 interface AIChatRequestProps {
   messages: UIMessage[];
   chatId: string;
-  userId: string;
 }
 
 export async function POST(req: Request) {
-  const { messages, chatId, userId }: AIChatRequestProps = await req.json();
-  // Enforce usage limit before processing
-  const now = new Date();
-  const lastReset = (() => {
-    const d = new Date(now);
-    d.setMinutes(0, 0, 0);
-    d.setHours(17);
-    if (now < d) d.setDate(d.getDate() - 1);
-    return d;
-  })();
-
-  const limit = 5; // keep in sync with /api/usage
-  const [{ count: usedCount }] = (await db
-    .select({ count: _count(_messages.id) })
-    .from(_messages)
-    .where(
-      and(
-        eq(_messages.userId, userId),
-        eq(_messages.role, "user"),
-        gte(_messages.createdAt, lastReset)
-      )
-    )) as unknown as Array<{ count: number }>;
-
-  if (Number(usedCount ?? 0) >= limit) {
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = session.user.id;
+  const { messages, chatId }: AIChatRequestProps = await req.json();
+  if (!chatId || !Array.isArray(messages) || messages.length === 0) {
     return NextResponse.json(
-      {
-        cause:
-          "Free plan limit exceeded. Please upgrade to Pro for more messages.",
-        code: "USAGE_LIMIT_EXCEEDED",
-        limit,
-      },
-      { status: 429 }
+      { error: "chatId and messages are required" },
+      { status: 400 }
     );
   }
   const _chats = await db
@@ -76,67 +55,86 @@ export async function POST(req: Request) {
     .where(eq(chats.id, chatId))
     .execute();
 
-  if (_chats.length != 1) {
-    // first time chat, create chat.
-    await db.insert(chats).values({
-      userId: userId,
-      id: chatId,
-      title: uiMessageToString(messages[0]),
-    });
+  if (_chats.length === 1 && _chats[0].userId !== userId) {
+    return NextResponse.json({ error: "Chat not found" }, { status: 404 });
   }
 
-  const lastMessage = uiMessageToString(messages.at(-1) as UIMessage);
+  const quota = await reserve(userId, "chat");
+  if (!quota.ok) return quota.response;
+  const { reservation } = quota;
 
-  const systemPrompt = ``;
+  try {
+    if (_chats.length != 1) {
+      // first time chat, create chat.
+      await db.insert(chats).values({
+        userId: userId,
+        id: chatId,
+        title: uiMessageToString(messages[0]),
+      });
+    }
 
-  let isUserMessageInserted = false;
+    const lastMessage = uiMessageToString(messages.at(-1) as UIMessage);
 
-  const result = streamText({
-    model: google("gemini-3.5-flash-lite"),
-    messages: convertToModelMessages(messages),
-    system: systemPrompt,
-    experimental_transform: smoothStream({
-      delayInMs: 15,
-      chunking: "word",
-    }),
-    onChunk: async () => {
-      if (!isUserMessageInserted) {
+    const systemPrompt = ``;
+
+    let isUserMessageInserted = false;
+
+    const result = streamText({
+      model: google("gemini-3.5-flash-lite"),
+      messages: convertToModelMessages(messages),
+      system: systemPrompt,
+      abortSignal: req.signal,
+      experimental_transform: smoothStream({
+        delayInMs: 15,
+        chunking: "word",
+      }),
+      onChunk: async () => {
+        if (!isUserMessageInserted) {
+          isUserMessageInserted = true;
+          await db.insert(_messages).values({
+            chatId: chatId,
+            content: lastMessage,
+            role: "user",
+            userId: userId,
+          });
+        }
+      },
+      onError: () => reservation.refund(),
+      onFinish: async () => {
+        if (!isUserMessageInserted) await reservation.refund();
+      },
+      // No refund on abort: Gemini has already billed the input tokens.
+    });
+
+    return result.toUIMessageStreamResponse({
+      onFinish: async (response) => {
         await db.insert(_messages).values({
           chatId: chatId,
-          content: lastMessage,
-          role: "user",
+          content: uiMessageToString(response.responseMessage),
+          role: "assistant",
           userId: userId,
         });
-        isUserMessageInserted = true;
-      }
-    },
-    onFinish: async (e) => {
-      console.log(e.usage.totalTokens);
-    },
-  });
-
-  return result.toUIMessageStreamResponse({
-    onFinish: async (response) => {
-      await db.insert(_messages).values({
-        chatId: chatId,
-        content: uiMessageToString(response.responseMessage),
-        role: "assistant",
-        userId: userId,
-      });
-    },
-  });
+      },
+    });
+  } catch (error) {
+    await reservation.refund();
+    throw error;
+  }
 }
 
 export async function DELETE(req: Request) {
-  try {
-    const { chatId, userId } = (await req.json()) as {
-      chatId?: string;
-      userId?: string;
-    };
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = session.user.id;
 
-    if (!chatId || !userId) {
+  try {
+    const { chatId } = (await req.json()) as { chatId?: string };
+
+    if (!chatId) {
       return NextResponse.json(
-        { error: "chatId and userId are required" },
+        { error: "chatId is required" },
         { status: 400 }
       );
     }

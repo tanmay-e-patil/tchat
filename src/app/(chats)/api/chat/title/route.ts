@@ -1,9 +1,11 @@
+import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/db";
 import { google } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { chats, messages as _messages } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { reserve } from "@/lib/usage/quota";
 
 // Allow streaming responses up to 30 seconds
 export const maxDuration = 30;
@@ -14,20 +16,28 @@ export const revalidate = 0;
 
 interface AIChatRequestProps {
   chatId: string;
-  userId: string;
 }
 
 export async function POST(req: Request) {
-  const { chatId, userId }: AIChatRequestProps = await req.json();
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = session.user.id;
+
+  const { chatId }: AIChatRequestProps = await req.json();
+  if (!chatId) {
+    return NextResponse.json({ error: "chatId is required" }, { status: 400 });
+  }
+
   const _chats = await db
     .select()
     .from(chats)
-    .where(eq(chats.id, chatId))
+    .where(and(eq(chats.id, chatId), eq(chats.userId, userId)))
     .execute();
 
   if (_chats.length != 1) {
-    // chat should exists
-    return new NextResponse();
+    return NextResponse.json({ error: "Chat not found" }, { status: 404 });
   }
 
   const messages = await db
@@ -61,6 +71,9 @@ Be concise and clear.
 
 Do not use punctuation at the end of the title.`;
 
+  const quota = await reserve(userId, "title");
+  if (!quota.ok) return quota.response;
+
   try {
     const result = await generateText({
       model: google("gemini-3.5-flash-lite"),
@@ -82,11 +95,12 @@ Do not use punctuation at the end of the title.`;
         title: newTitle,
         updatedAt: new Date(),
       })
-      .where(eq(chats.id, chatId));
+      .where(and(eq(chats.id, chatId), eq(chats.userId, userId)));
 
     // Return the generated title
     return NextResponse.json({ title: newTitle });
   } catch (error) {
+    await quota.reservation.refund();
     console.error("Error generating title:", error);
     return NextResponse.json(
       { error: "Failed to generate title" },

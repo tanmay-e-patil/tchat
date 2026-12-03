@@ -7,7 +7,11 @@ import {
   uuid,
   varchar,
   index,
+  integer,
+  primaryKey,
+  check,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -124,3 +128,24 @@ export const messages = pgTable(
 );
 
 export type DrizzleMessages = typeof messages.$inferSelect;
+
+export const USAGE_BUCKETS = ["burst", "chat_daily", "title_daily"] as const;
+export type UsageBucket = (typeof USAGE_BUCKETS)[number];
+export const usageBucketEnum = pgEnum("usage_bucket", USAGE_BUCKETS);
+
+// Quota is a billing fact, so it lives apart from messages: deleting chats must not refund it.
+export const usageCounter = pgTable(
+  "usage_counter",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    bucket: usageBucketEnum("bucket").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    used: integer("used").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.bucket] }),
+    check("usage_counter_used_nonneg", sql`${t.used} >= 0`),
+  ]
+);

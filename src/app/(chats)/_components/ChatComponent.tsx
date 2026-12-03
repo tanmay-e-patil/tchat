@@ -55,6 +55,7 @@ const models = [
 ];
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { limitMessage, parseLimitError } from "@/lib/usage/contract";
 
 interface ChatComponentProps {
   userId: string;
@@ -67,7 +68,6 @@ const ChatComponent = (props: ChatComponentProps) => {
   const [model, setModel] = useState<string>(models[0].value);
   const [webSearch, setWebSearch] = useState(false);
   const { messages, sendMessage, status, setMessages, error } = useChat();
-  const [limitError, setLimitError] = useState<string | null>(null);
   const [lastUserMessage, setLastUserMessage] = useState<string | null>(null);
   const { addChat } = useChatContext();
 
@@ -110,23 +110,10 @@ const ChatComponent = (props: ChatComponentProps) => {
     }
   }, [messages, props.chatId, props.userId, props.initialMessages, addChat]);
 
-  // Monitor for usage limit errors
   useEffect(() => {
-    if (error) {
-      const errorMessage = error.message || error.toString();
-      if (
-        errorMessage.includes("USAGE_LIMIT_EXCEEDED") ||
-        errorMessage.toLowerCase().includes("limit") ||
-        errorMessage.includes("Free plan limit exceeded")
-      ) {
-        toast.error(
-          "Free plan limit exceeded. Please upgrade to Pro for more messages.",
-          {
-            duration: 6000,
-          }
-        );
-      }
-    }
+    if (!error) return;
+    const limit = parseLimitError(error.message);
+    if (limit) toast.error(limitMessage(limit), { duration: 6000 });
   }, [error]);
 
   const handleSubmit = (message: PromptInputMessage) => {
@@ -136,7 +123,6 @@ const ChatComponent = (props: ChatComponentProps) => {
     if (!(hasText || hasAttachments)) {
       return;
     }
-    setLimitError(null);
     sendMessage(
       {
         text: message.text || "Sent with attachments",
@@ -147,7 +133,6 @@ const ChatComponent = (props: ChatComponentProps) => {
           model: model,
           webSearch: webSearch,
           chatId: props.chatId,
-          userId: props.userId,
           initialMessages: props.initialMessages,
         },
       }
@@ -172,9 +157,6 @@ const ChatComponent = (props: ChatComponentProps) => {
       <div className="flex-1 overflow-hidden">
         <Conversation className="h-full">
           <ConversationContent className="max-w-[80%] mx-auto">
-            {/* {limitError && (
-              <div className="mb-3 text-sm text-red-600">{limitError}</div>
-            )} */}
             {messages.map((message) => (
               <div key={message.id}>
                 {message.role === "assistant" &&

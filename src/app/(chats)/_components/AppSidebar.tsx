@@ -44,6 +44,8 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { useSidebar } from "@/components/ui/sidebar";
+import { toast } from "sonner";
+import { limitMessage, parseLimitError } from "@/lib/usage/contract";
 
 interface AppSidebarProps {
   session: Session | null;
@@ -76,15 +78,15 @@ export function AppSidebar({
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          chatId,
-          userId: chats[0].userId,
-        }),
+        body: JSON.stringify({ chatId }),
       });
 
       if (response.ok) {
         const data = await response.json();
         updateChat(chatId, { title: data.title });
+      } else if (response.status === 429) {
+        const limit = parseLimitError(await response.text());
+        toast.error(limit ? limitMessage(limit) : "Too many requests.");
       } else {
         console.error("Failed to update title");
       }
@@ -111,7 +113,7 @@ export function AppSidebar({
       const response = await fetch("/api/chat", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chatId, userId: chats[0].userId }),
+        body: JSON.stringify({ chatId }),
       });
 
       if (!response.ok) {

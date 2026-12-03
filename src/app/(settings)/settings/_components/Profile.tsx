@@ -10,16 +10,14 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { Session } from "@/lib/auth";
 import Image from "next/image";
+import type { UsageSnapshot } from "@/lib/usage/contract";
 
 interface ProfileProps {
   session: Session | null;
 }
 
 export default function Profile(props: ProfileProps) {
-  const [used, setUsed] = useState<number>(0);
-  const [limit, setLimit] = useState<number>(20);
-  const [resetAt, setResetAt] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [usage, setUsage] = useState<UsageSnapshot | null>(null);
 
   useEffect(() => {
     let isActive = true;
@@ -27,15 +25,10 @@ export default function Profile(props: ProfileProps) {
       try {
         const res = await fetch("/api/usage", { cache: "no-store" });
         if (!res.ok) return;
-        const data = await res.json();
-        if (!isActive) return;
-        setUsed(Number(data.used ?? 0));
-        setLimit(Number(data.limit ?? 20));
-        setResetAt(String(data.resetAt ?? null));
-      } catch (e) {
-        // ignore
-      } finally {
-        if (isActive) setLoading(false);
+        const data: UsageSnapshot = await res.json();
+        if (isActive) setUsage(data);
+      } catch {
+        // Leave the card in its loading state.
       }
     };
     loadUsage();
@@ -47,12 +40,13 @@ export default function Profile(props: ProfileProps) {
   const profileImageUrl =
     props.session?.user.image?.replace("s96-c", "s384-c") ?? "";
 
-  const remaining = Math.max(0, limit - used);
-  const percentage = Math.min(100, Math.max(0, (used / (limit || 1)) * 100));
+  const percentage = usage
+    ? Math.min(100, (usage.used / usage.limit) * 100)
+    : 0;
 
   const formatResetDescription = () => {
-    if (!resetAt) return "Resets daily at 5:00 PM";
-    const resetDate = new Date(resetAt);
+    if (!usage) return "Resets daily";
+    const resetDate = new Date(usage.resetAt);
     const now = new Date();
     const isSameDay =
       resetDate.getFullYear() === now.getFullYear() &&
@@ -93,12 +87,14 @@ export default function Profile(props: ProfileProps) {
             <div className="flex items-center justify-between text-sm mb-2">
               <span className="text-muted-foreground">Standard</span>
               <span className="font-medium">
-                {loading ? "—/—" : `${used}/${limit}`}
+                {usage ? `${usage.used}/${usage.limit}` : "—/—"}
               </span>
             </div>
-            <Progress value={loading ? 0 : percentage} className="h-2" />
+            <Progress value={percentage} className="h-2" />
             <div className="mt-2 text-xs text-muted-foreground">
-              {loading ? "Loading usage..." : `${remaining} messages remaining`}
+              {usage
+                ? `${usage.remaining} messages remaining`
+                : "Loading usage..."}
             </div>
             <div className="mt-4 text-xs text-muted-foreground">
               Each tool call (e.g. search grounding) used in a reply consumes an
