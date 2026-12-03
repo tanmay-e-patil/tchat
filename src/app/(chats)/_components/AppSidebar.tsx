@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import {
-  Command,
   Dot,
   MoreHorizontal,
   Plus,
@@ -43,6 +42,7 @@ import {
 } from "@/components/ui/tooltip";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { useSidebar } from "@/components/ui/sidebar";
 
 interface AppSidebarProps {
@@ -141,9 +141,13 @@ export function AppSidebar({
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" asChild>
                 <a href="#">
-                  <div className="bg-blue-700 text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                    <Command className="size-4" />
-                  </div>
+                  <Image
+                    src="/favicon.svg"
+                    alt=""
+                    width={32}
+                    height={32}
+                    className="size-8 rounded-lg"
+                  />
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">TChat</span>
                     <span className="truncate text-xs">Free Plan</span>
