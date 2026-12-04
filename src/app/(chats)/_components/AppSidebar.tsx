@@ -239,10 +239,11 @@ export function AppSidebar({
                 return (
                   <SidebarMenuItem
                     key={item.id}
+                    className="mb-1"
                     onMouseEnter={() => prefetchChat(item.id)}
                   >
                     {isEditing ? (
-                      <div className="flex items-center px-2 py-1">
+                      <div className="flex items-center px-1 py-1">
                         <input
                           type="text"
                           value={draftTitle}
@@ -261,13 +262,14 @@ export function AppSidebar({
                             }
                           }}
                           aria-label="Rename thread"
-                          className="h-7 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          className="h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         />
                       </div>
                     ) : (
                       <SidebarMenuButton
                         asChild
                         isActive={item.id === activeChatId}
+                        className="h-10 px-3"
                       >
                         <a
                           href={`/chat/${item.id}`}
@@ -319,7 +321,10 @@ export function AppSidebar({
                     {!isEditing && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <SidebarMenuAction>
+                          <SidebarMenuAction
+                            showOnHover
+                            className="right-1.5 top-1/2! -translate-y-1/2"
+                          >
                             <MoreHorizontal />
                           </SidebarMenuAction>
                         </DropdownMenuTrigger>

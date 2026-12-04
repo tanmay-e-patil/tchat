@@ -16,7 +16,7 @@ export function ChatSkeleton({ className }: ChatSkeletonProps) {
             <div className="flex justify-end">
               <div className="max-w-[70%] space-y-2">
                 <Skeleton className="h-3 w-24 bg-primary/10 rounded-full animate-pulse" />
-                <Skeleton className="h-16 w-64 rounded-2xl bg-primary/5 animate-pulse" />
+                <Skeleton className="h-16 w-64 rounded-xl bg-primary/5 animate-pulse" />
               </div>
             </div>
 
@@ -41,7 +41,7 @@ export function ChatSkeleton({ className }: ChatSkeletonProps) {
             <div className="flex justify-end">
               <div className="max-w-[70%] space-y-2">
                 <Skeleton className="h-3 w-28 bg-primary/10 rounded-full animate-pulse" />
-                <Skeleton className="h-12 w-48 rounded-2xl bg-primary/5 animate-pulse" />
+                <Skeleton className="h-12 w-48 rounded-xl bg-primary/5 animate-pulse" />
               </div>
             </div>
 
@@ -88,7 +88,7 @@ export function ChatSkeleton({ className }: ChatSkeletonProps) {
       <div className="flex-shrink-0 p-6">
         <div className="max-w-4xl mx-auto">
           <div className="relative">
-            <Skeleton className="h-16 w-full rounded-2xl bg-muted/20 animate-pulse" />
+            <Skeleton className="h-16 w-full rounded-xl bg-muted/20 animate-pulse" />
             <div className="absolute right-3 top-3 flex gap-2">
               <Skeleton className="h-8 w-8 rounded-lg bg-muted/30 animate-pulse" />
               <Skeleton className="h-8 w-8 rounded-lg bg-muted/30 animate-pulse" />

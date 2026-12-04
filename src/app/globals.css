@@ -44,7 +44,7 @@
 }
 
 :root {
-  --radius: 0.875rem;
+  --radius: 0.5rem;
   /* Every surface and text color is tinted with this one hue; change it to retheme */
   --hue: 285;
   --background: oklch(0.985 0.012 var(--hue));

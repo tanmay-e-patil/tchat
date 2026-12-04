@@ -182,7 +182,7 @@ const ChatComposer = memo(function ChatComposer({
     <div className="flex-shrink-0 p-3 sm:p-6">
       <PromptInput
         onSubmit={handleFormSubmit}
-        className="max-w-4xl mx-auto rounded-2xl bg-card shadow-md shadow-primary/5 ring-6 ring-primary/8"
+        className="max-w-4xl mx-auto rounded-xl bg-card shadow-md shadow-primary/5 ring-6 ring-primary/8"
         globalDrop
         multiple
       >

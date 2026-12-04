@@ -25,7 +25,7 @@ export default async function LoginPage() {
             width={56}
             height={56}
             priority
-            className="mb-2 size-14 rounded-2xl"
+            className="mb-2 size-14 rounded-xl"
           />
           <CardTitle className="text-2xl font-bold tracking-tight">
             Welcome to TChat
