@@ -1,21 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#0b1020"/>
-      <stop offset="1" stop-color="#070912"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7e6ef2"/>
+      <stop offset="1" stop-color="#4931a8"/>
     </linearGradient>
-    <radialGradient id="glow" cx="18" cy="10" r="40" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#6366f1" stop-opacity=".45"/>
-      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
-    </radialGradient>
     <linearGradient id="bubble" x1="12" y1="13" x2="52" y2="53" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#a5f3fc"/>
-      <stop offset=".55" stop-color="#67e8f9"/>
-      <stop offset="1" stop-color="#2dd4bf"/>
+      <stop stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cbcaff"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="15" fill="url(#tile)"/>
-  <rect width="64" height="64" rx="15" fill="url(#glow)"/>
   <path fill="url(#bubble)" d="M23 13h18a11 11 0 0 1 11 11v10a11 11 0 0 1-11 11H26l-8 6.5c-1 .8-2.2.1-1.9-1.1l1.3-6.2A11 11 0 0 1 12 34V24a11 11 0 0 1 11-11Z"/>
   <path fill="#fff" d="M51 6.5c.5 3 1.5 4 4.5 4.5-3 .5-4 1.5-4.5 4.5-.5-3-1.5-4-4.5-4.5 3-.5 4-1.5 4.5-4.5Z"/>
 </svg>

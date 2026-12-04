@@ -182,7 +182,7 @@ const ChatComposer = memo(function ChatComposer({
     <div className="flex-shrink-0 p-3 sm:p-6">
       <PromptInput
         onSubmit={handleFormSubmit}
-        className="max-w-4xl mx-auto"
+        className="max-w-4xl mx-auto rounded-2xl bg-card shadow-md shadow-primary/5 ring-6 ring-primary/8"
         globalDrop
         multiple
       >
@@ -483,7 +483,7 @@ const ChatComponent = (props: ChatComponentProps) => {
           <ConversationContent className="max-w-[80%] mx-auto min-h-full flex flex-col">
             {messages.length === 0 && !isExistingChat ? (
               <div className="flex-1 flex flex-col items-center justify-center py-12 text-center">
-                <div className="mb-3 flex size-10 items-center justify-center rounded-xl border bg-muted/50 text-foreground">
+                <div className="mb-3 flex size-10 items-center justify-center rounded-xl border bg-secondary text-primary">
                   <SparklesIcon className="size-5" />
                 </div>
                 <h2 className="text-xl font-semibold tracking-tight">
@@ -538,7 +538,7 @@ const ChatComponent = (props: ChatComponentProps) => {
                           return (
                             <Fragment key={`${message.id}-${i}`}>
                               <Message from={message.role}>
-                                <MessageContent>
+                                <MessageContent variant="flat">
                                   <Response>{part.text}</Response>
                                 </MessageContent>
                               </Message>

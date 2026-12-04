@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
 import { ModeToggle } from "@/components/theme-toggle";
 import type { Session } from "@/lib/auth";
 import { useChatContext } from "@/contexts/ChatContext";
@@ -42,8 +42,8 @@ export function ChatWorkspace({ session }: ChatWorkspaceProps) {
   return (
     <div className="flex w-full h-screen">
       <AppSidebar session={session} />
-      <main className="w-full h-full border flex flex-col min-w-0">
-        <div className="flex items-center gap-2 p-2 border-b">
+      <SidebarInset className="min-w-0 overflow-hidden md:border">
+        <div className="flex items-center gap-2 p-2">
           <SidebarTrigger />
           <span className="flex-1 truncate text-sm font-medium text-muted-foreground">
             {activeChat?.title ?? "New Chat"}
@@ -57,7 +57,7 @@ export function ChatWorkspace({ session }: ChatWorkspaceProps) {
             chatId={activeChatId}
           />
         </div>
-      </main>
+      </SidebarInset>
     </div>
   );
 }
