@@ -1,9 +1,8 @@
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getChatUsage } from "@/lib/usage/quota";
 import Profile from "../_components/Profile";
-import { Suspense } from "react";
-import { TypingIndicator } from "@/components/ui/typing-indicator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,9 +22,10 @@ export default async function AccountPage() {
   return (
     <div className="mx-auto w-full">
       <div className="flex flex-col lg:flex-row gap-4">
-        <Suspense fallback={<TypingIndicator />}>
-          <Profile session={session}></Profile>
-        </Suspense>
+        <Profile
+          session={session}
+          usagePromise={getChatUsage(session.user.id).catch(() => null)}
+        />
         <Tabs defaultValue="account" className="w-full px-4 lg:px-8">
           <TabsList className="w-full justify-start overflow-x-auto scrollbar-hide">
             <TabsTrigger

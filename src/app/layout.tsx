@@ -86,13 +86,6 @@ export default function RootLayout({
         <meta name="theme-color" content="#070912" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <script
-          src="https://rybbit.tanmayep.dev/api/script.js"
-          data-site-id="5"
-          defer
-          data-track-errors="true"
-          data-session-replay="true"
-        ></script>
       </head>
       <body
         className={`${notoSans.className} ${roboto.variable} antialiased h-screen overflow-hidden`}

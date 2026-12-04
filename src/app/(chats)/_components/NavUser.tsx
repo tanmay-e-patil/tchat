@@ -9,7 +9,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export function NavUser({
   user,
@@ -21,7 +21,6 @@ export function NavUser({
   };
 }) {
   const { isMobile, setOpenMobile } = useSidebar();
-  const router = useRouter();
 
   return (
     <SidebarMenu>
@@ -29,26 +28,30 @@ export function NavUser({
         <SidebarMenuButton
           size="lg"
           className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-          onClick={() => {
-            if (isMobile) {
-              setOpenMobile(false);
-            }
-            router.push("/settings/account");
-          }}
+          asChild
         >
-          <Avatar className="h-8 w-8 rounded-full pii-blur">
-            <AvatarImage
-              src={user.avatar}
-              alt={user.name}
-              referrerPolicy="no-referrer"
-            />
-            <AvatarFallback className="rounded-full">CN</AvatarFallback>
-          </Avatar>
-          <div className="grid flex-1 text-left text-sm leading-tight">
-            <span className="truncate font-medium pii-blur">{user.name}</span>
-            <span className="truncate text-xs pii-blur">{user.email}</span>
-          </div>
-          <ChevronsUpDown className="ml-auto size-4" />
+          <Link
+            href="/settings/account"
+            onClick={() => {
+              if (isMobile) {
+                setOpenMobile(false);
+              }
+            }}
+          >
+            <Avatar className="h-8 w-8 rounded-full pii-blur">
+              <AvatarImage
+                src={user.avatar}
+                alt={user.name}
+                referrerPolicy="no-referrer"
+              />
+              <AvatarFallback className="rounded-full">CN</AvatarFallback>
+            </Avatar>
+            <div className="grid flex-1 text-left text-sm leading-tight">
+              <span className="truncate font-medium pii-blur">{user.name}</span>
+              <span className="truncate text-xs pii-blur">{user.email}</span>
+            </div>
+            <ChevronsUpDown className="ml-auto size-4" />
+          </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>

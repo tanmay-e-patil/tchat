@@ -20,12 +20,7 @@ import {
   saveLocalMessages,
   upsertLocalChat,
 } from "@/lib/chat/local-store";
-
-interface ApiMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-}
+import { type StoredMessage, toUIMessage } from "@/lib/chat/messages";
 
 interface ChatContextType {
   userId: string;
@@ -61,14 +56,6 @@ function parseChatIdFromPathname(pathname: string | null): string | null {
   return id;
 }
 
-function toUIMessage(msg: ApiMessage): UIMessage {
-  return {
-    id: msg.id,
-    role: msg.role,
-    parts: [{ type: "text", text: msg.content }],
-  };
-}
-
 function uiMessageToText(message: UIMessage): string {
   let text = "";
   for (const part of message.parts) {
@@ -90,11 +77,13 @@ export function ChatProvider({
   userId,
   initialChats,
   initialNewChatId,
+  initialMessagesByChatId,
 }: {
   children: React.ReactNode;
   userId: string;
   initialChats: DrizzleChat[];
   initialNewChatId: string;
+  initialMessagesByChatId: Record<string, UIMessage[]>;
 }) {
   const pathname = usePathname();
 
@@ -104,7 +93,7 @@ export function ChatProvider({
   );
   const [messagesByChatId, setMessagesByChatId] = useState<
     Record<string, UIMessage[]>
-  >({});
+  >(initialMessagesByChatId);
   const [searchQuery, setSearchQuery] = useState("");
 
   const chatsRef = useRef<DrizzleChat[]>(chats);
@@ -118,15 +107,20 @@ export function ChatProvider({
   );
   messagesByChatIdRef.current = messagesByChatId;
 
-  const fetchedChatsRef = useRef<Set<string>>(new Set());
+  const fetchedChatsRef = useRef<Set<string>>(
+    new Set(Object.keys(initialMessagesByChatId))
+  );
   const inflightFetchesRef = useRef<Set<string>>(new Set());
 
-  // Sync server-seeded chats to IndexedDB on mount
+  // Sync server-seeded chats and messages to IndexedDB on mount
   useEffect(() => {
     if (initialChats.length > 0) {
       void saveLocalChats(initialChats);
     }
-  }, [initialChats]);
+    for (const [chatId, messages] of Object.entries(initialMessagesByChatId)) {
+      void saveLocalMessages(chatId, messages);
+    }
+  }, [initialChats, initialMessagesByChatId]);
 
   const loadMessagesForChat = useCallback(
     async (chatId: string, options?: { force?: boolean }) => {
@@ -166,7 +160,7 @@ export function ChatProvider({
           }
           return;
         }
-        const data = (await response.json()) as { messages?: ApiMessage[] };
+        const data = (await response.json()) as { messages?: StoredMessage[] };
         const serverMessages = Array.isArray(data.messages)
           ? data.messages.map(toUIMessage)
           : [];

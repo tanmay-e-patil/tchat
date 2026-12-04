@@ -3,13 +3,16 @@
 import { splitMarkdownIntoBlocks } from "@/lib/chat/markdown-blocks";
 import { cn } from "@/lib/utils";
 import type { ComponentProps, HTMLAttributes } from "react";
-import { isValidElement, memo, useMemo } from "react";
+import {
+  isValidElement,
+  memo,
+  useEffect,
+  useMemo,
+  useReducer,
+} from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
-import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import { CodeBlock, CodeBlockCopyButton } from "./code-block";
-import "katex/dist/katex.min.css";
 import hardenReactMarkdown from "harden-react-markdown";
 
 /**
@@ -156,8 +159,36 @@ function parseIncompleteMarkdown(text: string): string {
 // Create a hardened version of ReactMarkdown
 const HardenedMarkdown = hardenReactMarkdown(ReactMarkdown);
 
-const REHYPE_PLUGINS: Options["rehypePlugins"] = [rehypeKatex];
-const REMARK_PLUGINS: Options["remarkPlugins"] = [remarkGfm, remarkMath];
+type MarkdownPlugins = Pick<Options, "remarkPlugins" | "rehypePlugins">;
+
+const BASE_PLUGINS: MarkdownPlugins = {
+  remarkPlugins: [remarkGfm],
+  rehypePlugins: [],
+};
+
+// KaTeX is ~80 KB gzipped, so it loads the first time a message contains `$`.
+let mathPlugins: MarkdownPlugins | null = null;
+let mathPluginsPromise: Promise<void> | null = null;
+
+function loadMathPlugins(): Promise<void> {
+  mathPluginsPromise ??= import("./math-plugins").then((m) => {
+    mathPlugins = {
+      remarkPlugins: [remarkGfm, m.remarkMath],
+      rehypePlugins: [m.rehypeKatex],
+    };
+  });
+  return mathPluginsPromise;
+}
+
+function useMarkdownPlugins(needsMath: boolean): MarkdownPlugins {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (needsMath && !mathPlugins) {
+      void loadMathPlugins().then(rerender);
+    }
+  }, [needsMath]);
+  return needsMath && mathPlugins ? mathPlugins : BASE_PLUGINS;
+}
 const DEFAULT_ALLOWED_PREFIXES = ["*"];
 
 const handleCopyError = () => {
@@ -357,6 +388,7 @@ type MarkdownBlockProps = {
   content: string;
   isLast: boolean;
   shouldParseIncompleteMarkdown: boolean;
+  plugins: MarkdownPlugins;
   allowedImagePrefixes?: ResponseProps["allowedImagePrefixes"];
   allowedLinkPrefixes?: ResponseProps["allowedLinkPrefixes"];
   defaultOrigin?: ResponseProps["defaultOrigin"];
@@ -368,6 +400,7 @@ const MarkdownBlock = memo(
     content,
     isLast,
     shouldParseIncompleteMarkdown,
+    plugins,
     allowedImagePrefixes,
     allowedLinkPrefixes,
     defaultOrigin,
@@ -384,8 +417,7 @@ const MarkdownBlock = memo(
         allowedLinkPrefixes={allowedLinkPrefixes ?? DEFAULT_ALLOWED_PREFIXES}
         components={components}
         defaultOrigin={defaultOrigin}
-        rehypePlugins={REHYPE_PLUGINS}
-        remarkPlugins={REMARK_PLUGINS}
+        {...plugins}
         {...options}
       >
         {parsedContent}
@@ -394,7 +426,8 @@ const MarkdownBlock = memo(
   },
   (prevProps, nextProps) =>
     prevProps.content === nextProps.content &&
-    prevProps.isLast === nextProps.isLast
+    prevProps.isLast === nextProps.isLast &&
+    prevProps.plugins === nextProps.plugins
 );
 
 MarkdownBlock.displayName = "MarkdownBlock";
@@ -410,6 +443,9 @@ export const Response = memo(
     parseIncompleteMarkdown: shouldParseIncompleteMarkdown = true,
     ...props
   }: ResponseProps) => {
+    const plugins = useMarkdownPlugins(
+      typeof children === "string" && children.includes("$")
+    );
     const blocks = useMemo(
       () => (typeof children === "string" ? splitMarkdownIntoBlocks(children) : null),
       [children]
@@ -433,6 +469,7 @@ export const Response = memo(
               isLast={index === blocks.length - 1}
               key={index}
               options={options}
+              plugins={plugins}
               shouldParseIncompleteMarkdown={shouldParseIncompleteMarkdown}
             />
           ))
@@ -442,8 +479,7 @@ export const Response = memo(
             allowedLinkPrefixes={allowedLinkPrefixes ?? DEFAULT_ALLOWED_PREFIXES}
             components={components}
             defaultOrigin={defaultOrigin}
-            rehypePlugins={REHYPE_PLUGINS}
-            remarkPlugins={REMARK_PLUGINS}
+            {...plugins}
             {...options}
           >
             {children}
