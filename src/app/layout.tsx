@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Noto_Sans } from "next/font/google";
+import { Noto_Sans, Roboto } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "sonner";
@@ -55,6 +55,14 @@ const notoSans = Noto_Sans({
   fallback: ["system-ui", "arial"],
 });
 
+const roboto = Roboto({
+  weight: ["500"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-roboto",
+  fallback: ["arial", "sans-serif"],
+});
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -87,7 +95,7 @@ export default function RootLayout({
         ></script>
       </head>
       <body
-        className={`${notoSans.className} antialiased h-screen overflow-hidden`}
+        className={`${notoSans.className} ${roboto.variable} antialiased h-screen overflow-hidden`}
       >
         <ThemeProvider
           attribute="class"

@@ -360,7 +360,7 @@ export function AppSidebar({
           </SidebarMenu>
         </SidebarContent>
         <SidebarFooter>
-          {session ? <NavUser user={userData} /> : <LoginButton />}
+          {session ? <NavUser user={userData} /> : <LoginButton className="w-full" />}
         </SidebarFooter>
       </Sidebar>
     </TooltipProvider>
