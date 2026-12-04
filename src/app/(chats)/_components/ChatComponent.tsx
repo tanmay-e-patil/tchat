@@ -291,6 +291,7 @@ const ChatComponent = (props: ChatComponentProps) => {
     useChat({
       id: props.chatId,
       messages: cachedMessages,
+      experimental_throttle: 50,
     });
 
   const chatsRef = useRef(chats);

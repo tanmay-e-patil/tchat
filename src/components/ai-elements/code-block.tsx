@@ -5,64 +5,98 @@ import { cn } from "@/lib/utils";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
-import { createContext, memo, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/prism-light";
-import bash from "react-syntax-highlighter/dist/esm/languages/prism/bash";
-import clike_c from "react-syntax-highlighter/dist/esm/languages/prism/c";
-import cpp from "react-syntax-highlighter/dist/esm/languages/prism/cpp";
-import csharp from "react-syntax-highlighter/dist/esm/languages/prism/csharp";
-import css from "react-syntax-highlighter/dist/esm/languages/prism/css";
-import diff from "react-syntax-highlighter/dist/esm/languages/prism/diff";
-import docker from "react-syntax-highlighter/dist/esm/languages/prism/docker";
-import go from "react-syntax-highlighter/dist/esm/languages/prism/go";
-import java from "react-syntax-highlighter/dist/esm/languages/prism/java";
-import javascript from "react-syntax-highlighter/dist/esm/languages/prism/javascript";
-import json from "react-syntax-highlighter/dist/esm/languages/prism/json";
-import jsx from "react-syntax-highlighter/dist/esm/languages/prism/jsx";
-import kotlin from "react-syntax-highlighter/dist/esm/languages/prism/kotlin";
-import markdown from "react-syntax-highlighter/dist/esm/languages/prism/markdown";
-import markup from "react-syntax-highlighter/dist/esm/languages/prism/markup";
-import php from "react-syntax-highlighter/dist/esm/languages/prism/php";
-import python from "react-syntax-highlighter/dist/esm/languages/prism/python";
-import ruby from "react-syntax-highlighter/dist/esm/languages/prism/ruby";
-import rust from "react-syntax-highlighter/dist/esm/languages/prism/rust";
-import sql from "react-syntax-highlighter/dist/esm/languages/prism/sql";
-import swift from "react-syntax-highlighter/dist/esm/languages/prism/swift";
-import toml from "react-syntax-highlighter/dist/esm/languages/prism/toml";
-import tsx from "react-syntax-highlighter/dist/esm/languages/prism/tsx";
-import typescript from "react-syntax-highlighter/dist/esm/languages/prism/typescript";
-import yaml from "react-syntax-highlighter/dist/esm/languages/prism/yaml";
 import oneDark from "react-syntax-highlighter/dist/esm/styles/prism/one-dark";
 import oneLight from "react-syntax-highlighter/dist/esm/styles/prism/one-light";
+import { highlightInWorker, type HighlightNodes } from "./highlight-client";
+import { PRISM_LANGUAGES } from "./prism-languages";
 
-for (const language of [
-  bash,
-  clike_c,
-  cpp,
-  csharp,
-  css,
-  diff,
-  docker,
-  go,
-  java,
-  javascript,
-  json,
-  jsx,
-  kotlin,
-  markdown,
-  markup,
-  php,
-  python,
-  ruby,
-  rust,
-  sql,
-  swift,
-  toml,
-  tsx,
-  typescript,
-  yaml,
-]) {
+for (const language of PRISM_LANGUAGES) {
   SyntaxHighlighter.registerLanguage("", language);
+}
+
+type Highlighted = {
+  code: string;
+  language: string;
+  nodes: HighlightNodes | null;
+};
+
+/**
+ * Re-highlights `code` in a web worker whenever it changes, keeping at most one
+ * request in flight per block. The first render (and any worker failure) falls
+ * back to main-thread highlighting by returning undefined.
+ */
+function useWorkerAstGenerator(code: string, language: string) {
+  const [highlighted, setHighlighted] = useState<Highlighted | null>(null);
+  const [useMainThread, setUseMainThread] = useState(false);
+  const latest = useRef({ code, language });
+  const done = useRef({ code, language });
+  const busy = useRef(false);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    latest.current = { code, language };
+    if (busy.current || useMainThread) return;
+
+    const run = () => {
+      const target = latest.current;
+      if (
+        target.code === done.current.code &&
+        target.language === done.current.language
+      ) {
+        busy.current = false;
+        return;
+      }
+      busy.current = true;
+      void highlightInWorker(target.code, target.language).then((response) => {
+        if (!mounted.current) return;
+        done.current = target;
+        if (!response || response.failed) {
+          busy.current = false;
+          setUseMainThread(true);
+          return;
+        }
+        setHighlighted({ ...target, nodes: response.nodes });
+        run();
+      });
+    };
+    run();
+  }, [code, language, useMainThread]);
+
+  return useMemo(() => {
+    if (
+      useMainThread ||
+      !highlighted ||
+      highlighted.language !== language ||
+      !code.startsWith(highlighted.code)
+    ) {
+      return undefined;
+    }
+    const tail = code.slice(highlighted.code.length);
+    const tree =
+      highlighted.nodes === null
+        ? [{ type: "text", value: code }]
+        : tail
+          ? [...highlighted.nodes, { type: "text", value: tail }]
+          : highlighted.nodes;
+    return { highlight: () => tree };
+  }, [code, language, highlighted, useMainThread]);
 }
 
 type CodeBlockContextType = {
@@ -110,6 +144,7 @@ export const CodeBlock = memo(
     const { resolvedTheme } = useTheme();
     const syntaxStyle = resolvedTheme === "light" ? oneLight : oneDark;
     const contextValue = useMemo(() => ({ code }), [code]);
+    const astGenerator = useWorkerAstGenerator(code, language);
 
     return (
       <CodeBlockContext.Provider value={contextValue}>
@@ -122,6 +157,7 @@ export const CodeBlock = memo(
         >
           <div className="relative">
             <SyntaxHighlighter
+              astGenerator={astGenerator}
               className="overflow-hidden"
               codeTagProps={CODE_TAG_PROPS}
               customStyle={CUSTOM_STYLE}
