@@ -193,7 +193,7 @@ export function AppSidebar({
                 asChild
                 size="lg"
                 variant="outline"
-                className="flex items-center justify-center text-center text-foreground border mb-2 bg-blue-700 hover:bg-blue-700/80"
+                className="flex items-center justify-center text-center border mb-2 bg-blue-700 text-white hover:bg-blue-700/80 hover:text-white active:bg-blue-700/80 active:text-white"
               >
                 <Link
                   href="/chat/new"
