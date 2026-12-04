@@ -8,7 +8,7 @@ import {
   smoothStream,
 } from "ai";
 import { chats, messages as _messages } from "@/lib/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { reserve } from "@/lib/usage/quota";
 import { NextResponse } from "next/server";
 
@@ -34,6 +34,89 @@ function uiMessageToString(message: UIMessage): string {
 interface AIChatRequestProps {
   messages: UIMessage[];
   chatId: string;
+}
+
+export async function GET(req: Request) {
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = session.user.id;
+  const chatId = new URL(req.url).searchParams.get("chatId");
+  if (!chatId) {
+    return NextResponse.json(
+      { error: "chatId is required" },
+      { status: 400 }
+    );
+  }
+
+  const found = await db
+    .select({ id: chats.id })
+    .from(chats)
+    .where(and(eq(chats.id, chatId), eq(chats.userId, userId)))
+    .execute();
+
+  if (found.length !== 1) {
+    return NextResponse.json({ error: "Chat not found" }, { status: 404 });
+  }
+
+  const chatMessages = await db
+    .select()
+    .from(_messages)
+    .where(eq(_messages.chatId, chatId))
+    .orderBy(asc(_messages.createdAt))
+    .execute();
+
+  return NextResponse.json({ messages: chatMessages });
+}
+
+export async function PATCH(req: Request) {
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = session.user.id;
+
+  try {
+    const body = (await req.json()) as { chatId?: string; title?: string };
+    const chatId = typeof body.chatId === "string" ? body.chatId : "";
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+
+    if (!chatId) {
+      return NextResponse.json(
+        { error: "chatId is required" },
+        { status: 400 }
+      );
+    }
+
+    if (!title || title.length > 200) {
+      return NextResponse.json(
+        { error: "title must be between 1 and 200 characters" },
+        { status: 400 }
+      );
+    }
+
+    const updated = await db
+      .update(chats)
+      .set({
+        title,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(chats.id, chatId), eq(chats.userId, userId)))
+      .returning({ id: chats.id });
+
+    if (updated.length === 0) {
+      return NextResponse.json({ error: "Chat not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ ok: true, title });
+  } catch (error) {
+    console.error("Error updating chat title:", error);
+    return NextResponse.json(
+      { error: "Failed to update chat title" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(req: Request) {
@@ -140,7 +223,7 @@ export async function DELETE(req: Request) {
     }
 
     // Ensure the chat belongs to the requesting user and delete it.
-    const result = await db
+    await db
       .delete(chats)
       .where(and(eq(chats.id, chatId), eq(chats.userId, userId)))
       .execute();

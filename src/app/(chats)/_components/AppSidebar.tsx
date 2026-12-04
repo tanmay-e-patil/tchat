@@ -1,14 +1,10 @@
 "use client";
 
 import * as React from "react";
-import {
-  Dot,
-  MoreHorizontal,
-  Plus,
-  Sparkle,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { MoreHorizontal, Pencil, Sparkles, Trash2 } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { toast } from "sonner";
 
 import { NavUser } from "./NavUser";
 import {
@@ -20,12 +16,11 @@ import {
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSubButton,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { SearchForm } from "./SearchForm";
 import { LoginButton } from "@/app/(chats)/_components/LoginButton";
-import { Session } from "@/lib/auth";
-import { DrizzleChat } from "@/lib/db/schema";
+import type { Session } from "@/lib/auth";
 import { useChatContext } from "@/contexts/ChatContext";
 import {
   DropdownMenu,
@@ -40,28 +35,32 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
-import Image from "next/image";
-import { useSidebar } from "@/components/ui/sidebar";
-import { toast } from "sonner";
 import { limitMessage, parseLimitError } from "@/lib/usage/contract";
 
 interface AppSidebarProps {
   session: Session | null;
-  chats?: DrizzleChat[];
 }
 
 export function AppSidebar({
   session,
   ...props
 }: AppSidebarProps & React.ComponentProps<typeof Sidebar>) {
-  const { chats, updateChat, setChats } = useChatContext();
+  const {
+    chats,
+    activeChatId,
+    searchQuery,
+    selectChat,
+    startNewChat,
+    prefetchChat,
+    updateChat,
+    renameChat,
+    deleteChat,
+  } = useChatContext();
   const [isUpdating, setIsUpdating] = React.useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = React.useState<string | null>(null);
+  const [editingChatId, setEditingChatId] = React.useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = React.useState("");
+  const cancelRenameRef = React.useRef(false);
   const { isMobile, setOpenMobile } = useSidebar();
-  const router = useRouter();
-  const pathname = usePathname();
 
   const userData = {
     email: session?.user.email ?? "",
@@ -69,11 +68,25 @@ export function AppSidebar({
     avatar: session?.user.image ?? "",
   };
 
-  async function handleClick(chatId: string): Promise<void> {
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredChats = React.useMemo(() => {
+    if (!normalizedQuery) return chats;
+    return chats.filter((chat) =>
+      chat.title.toLowerCase().includes(normalizedQuery)
+    );
+  }, [chats, normalizedQuery]);
+
+  const handleMobileSidebarClose = React.useCallback(() => {
+    if (isMobile) {
+      setOpenMobile(false);
+    }
+  }, [isMobile, setOpenMobile]);
+
+  async function handleRegenerateTitle(chatId: string): Promise<void> {
     setIsUpdating(chatId);
 
     try {
-      const response = await fetch("/api/chat/title/", {
+      const response = await fetch("/api/chat/title", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -82,57 +95,45 @@ export function AppSidebar({
       });
 
       if (response.ok) {
-        const data = await response.json();
-        updateChat(chatId, { title: data.title });
+        const data = (await response.json()) as { title?: string };
+        if (data.title) {
+          updateChat(chatId, { title: data.title });
+        }
       } else if (response.status === 429) {
         const limit = parseLimitError(await response.text());
         toast.error(limit ? limitMessage(limit) : "Too many requests.");
       } else {
-        console.error("Failed to update title");
+        toast.error("Failed to update title");
       }
-    } catch (error) {
-      console.error("Error updating title:", error);
+    } catch {
+      toast.error("Failed to update title");
     } finally {
       setIsUpdating(null);
     }
   }
 
-  const handleMobileSidebarClose = () => {
-    if (isMobile) {
-      setOpenMobile(false);
+  function startRename(chatId: string, currentTitle: string) {
+    cancelRenameRef.current = false;
+    setEditingChatId(chatId);
+    setDraftTitle(currentTitle);
+  }
+
+  function commitRename(chatId: string) {
+    if (cancelRenameRef.current) {
+      cancelRenameRef.current = false;
+      setEditingChatId(null);
+      return;
     }
-  };
-
-  async function handleDelete(chatId: string): Promise<void> {
-    setIsDeleting(chatId);
-    const previousChats = chats;
-    // optimistic remove
-    setChats(chats.filter((c) => (c.id === chatId ? false : true)));
-
-    try {
-      const response = await fetch("/api/chat", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chatId }),
-      });
-
-      if (!response.ok) {
-        // revert on failure
-        setChats(previousChats);
-        console.error("Failed to delete chat");
-        return;
-      }
-
-      // navigate away if we are viewing the deleted chat
-      if (pathname && pathname.startsWith(`/chat/${chatId}`)) {
-        router.push("/chat/new");
-      }
-    } catch (error) {
-      setChats(previousChats);
-      console.error("Error deleting chat:", error);
-    } finally {
-      setIsDeleting(null);
+    const trimmed = draftTitle.trim();
+    setEditingChatId(null);
+    if (trimmed) {
+      void renameChat(chatId, trimmed);
     }
+  }
+
+  function handleDeleteThread(chatId: string) {
+    void deleteChat(chatId);
+    toast("Deleted thread");
   }
 
   return (
@@ -142,7 +143,33 @@ export function AppSidebar({
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" asChild>
-                <a href="#">
+                <Link
+                  href="/chat/new"
+                  prefetch={false}
+                  onMouseDown={(e) => {
+                    if (
+                      e.button === 0 &&
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.altKey &&
+                      !e.shiftKey
+                    ) {
+                      e.preventDefault();
+                      startNewChat();
+                      handleMobileSidebarClose();
+                    }
+                  }}
+                  onClick={(e) => {
+                    if (
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.shiftKey &&
+                      !e.altKey
+                    ) {
+                      e.preventDefault();
+                    }
+                  }}
+                >
                   <Image
                     src="/favicon.svg"
                     alt=""
@@ -154,7 +181,7 @@ export function AppSidebar({
                     <span className="truncate font-medium">TChat</span>
                     <span className="truncate text-xs">Free Plan</span>
                   </div>
-                </a>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -168,66 +195,168 @@ export function AppSidebar({
                 variant="outline"
                 className="flex items-center justify-center text-center text-foreground border mb-2 bg-blue-700 hover:bg-blue-700/80"
               >
-                <Link href={`/chat/new`} onClick={handleMobileSidebarClose}>
+                <Link
+                  href="/chat/new"
+                  prefetch={false}
+                  onMouseDown={(e) => {
+                    if (
+                      e.button === 0 &&
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.altKey &&
+                      !e.shiftKey
+                    ) {
+                      e.preventDefault();
+                      startNewChat();
+                      handleMobileSidebarClose();
+                    }
+                  }}
+                  onClick={(e) => {
+                    if (
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.shiftKey &&
+                      !e.altKey
+                    ) {
+                      e.preventDefault();
+                    }
+                  }}
+                >
                   <span>New Chat</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SearchForm className="mb-4" />
-            {chats.map((item) => (
-              <SidebarMenuItem key={item.id}>
-                <SidebarMenuButton asChild>
-                  <Link
-                    href={`/chat/${item.id}`}
-                    onClick={handleMobileSidebarClose}
+            {filteredChats.length === 0 ? (
+              <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                {normalizedQuery
+                  ? `No threads matching "${searchQuery.trim()}"`
+                  : "No threads yet"}
+              </div>
+            ) : (
+              filteredChats.map((item) => {
+                const isEditing = editingChatId === item.id;
+                return (
+                  <SidebarMenuItem
+                    key={item.id}
+                    onMouseEnter={() => prefetchChat(item.id)}
                   >
-                    {isUpdating === item.id ? (
-                      <Skeleton className="h-4 w-full" />
+                    {isEditing ? (
+                      <div className="flex items-center px-2 py-1">
+                        <input
+                          type="text"
+                          value={draftTitle}
+                          autoFocus
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => setDraftTitle(e.target.value)}
+                          onBlur={() => commitRename(item.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              e.currentTarget.blur();
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              cancelRenameRef.current = true;
+                              setEditingChatId(null);
+                            }
+                          }}
+                          aria-label="Rename thread"
+                          className="h-7 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        />
+                      </div>
                     ) : (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="truncate">{item.title}</span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>{item.title}</p>
-                        </TooltipContent>
-                      </Tooltip>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={item.id === activeChatId}
+                      >
+                        <a
+                          href={`/chat/${item.id}`}
+                          onMouseDown={(e) => {
+                            if (
+                              e.button === 0 &&
+                              !e.metaKey &&
+                              !e.ctrlKey &&
+                              !e.altKey
+                            ) {
+                              e.preventDefault();
+                              if (e.shiftKey) {
+                                handleDeleteThread(item.id);
+                              } else {
+                                selectChat(item.id);
+                                handleMobileSidebarClose();
+                              }
+                            }
+                          }}
+                          onClick={(e) => {
+                            if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+                              e.preventDefault();
+                              if (e.detail === 0) {
+                                selectChat(item.id);
+                                handleMobileSidebarClose();
+                              }
+                            }
+                          }}
+                          onDoubleClick={(e) => {
+                            e.preventDefault();
+                            startRename(item.id, item.title);
+                          }}
+                        >
+                          {isUpdating === item.id ? (
+                            <Skeleton className="h-4 w-full" />
+                          ) : (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="truncate">{item.title}</span>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                <p>{item.title}</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          )}
+                        </a>
+                      </SidebarMenuButton>
                     )}
-                  </Link>
-                </SidebarMenuButton>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <SidebarMenuAction>
-                      <MoreHorizontal />
-                    </SidebarMenuAction>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent side="right" align="start">
-                    <DropdownMenuItem
-                      onClick={() => handleClick(item.id)}
-                      disabled={isUpdating === item.id}
-                    >
-                      <Sparkles />
-                      <span>
-                        {isUpdating === item.id
-                          ? "Updating..."
-                          : "Update Title"}
-                      </span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => handleDelete(item.id)}
-                      disabled={isDeleting === item.id}
-                    >
-                      <Trash2 />
-                      <span>
-                        {isDeleting === item.id
-                          ? "Deleting..."
-                          : "Delete Thread"}
-                      </span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </SidebarMenuItem>
-            ))}
+                    {!isEditing && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <SidebarMenuAction>
+                            <MoreHorizontal />
+                          </SidebarMenuAction>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent side="right" align="start">
+                          <DropdownMenuItem
+                            onClick={() => startRename(item.id, item.title)}
+                          >
+                            <Pencil />
+                            <span>Rename</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleRegenerateTitle(item.id)}
+                            disabled={isUpdating === item.id}
+                          >
+                            <Sparkles />
+                            <span>
+                              {isUpdating === item.id
+                                ? "Updating..."
+                                : "Update Title"}
+                            </span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleDeleteThread(item.id)}
+                          >
+                            <Trash2 />
+                            <span>Delete Thread</span>
+                            <span className="ml-auto pl-3 text-[11px] text-muted-foreground">
+                              ⇧Click
+                            </span>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </SidebarMenuItem>
+                );
+              })
+            )}
           </SidebarMenu>
         </SidebarContent>
         <SidebarFooter>

@@ -3,8 +3,9 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CheckIcon, CopyIcon } from "lucide-react";
+import { useTheme } from "next-themes";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
-import { createContext, useContext, useState } from "react";
+import { createContext, memo, useContext, useMemo, useState } from "react";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import {
   oneDark,
@@ -19,6 +20,24 @@ const CodeBlockContext = createContext<CodeBlockContextType>({
   code: "",
 });
 
+const CODE_TAG_PROPS = {
+  className: "font-mono text-sm",
+};
+
+const CUSTOM_STYLE = {
+  margin: 0,
+  padding: "1rem",
+  fontSize: "0.875rem",
+  background: "hsl(var(--background))",
+  color: "hsl(var(--foreground))",
+};
+
+const LINE_NUMBER_STYLE = {
+  color: "hsl(var(--muted-foreground))",
+  paddingRight: "1rem",
+  minWidth: "2.5rem",
+};
+
 export type CodeBlockProps = HTMLAttributes<HTMLDivElement> & {
   code: string;
   language: string;
@@ -26,78 +45,53 @@ export type CodeBlockProps = HTMLAttributes<HTMLDivElement> & {
   children?: ReactNode;
 };
 
-export const CodeBlock = ({
-  code,
-  language,
-  showLineNumbers = false,
-  className,
-  children,
-  ...props
-}: CodeBlockProps) => (
-  <CodeBlockContext.Provider value={{ code }}>
-    <div
-      className={cn(
-        "relative w-full overflow-hidden rounded-md border bg-background text-foreground",
-        className
-      )}
-      {...props}
-    >
-      <div className="relative">
-        <SyntaxHighlighter
-          className="overflow-hidden dark:hidden"
-          codeTagProps={{
-            className: "font-mono text-sm",
-          }}
-          customStyle={{
-            margin: 0,
-            padding: "1rem",
-            fontSize: "0.875rem",
-            background: "hsl(var(--background))",
-            color: "hsl(var(--foreground))",
-          }}
-          language={language}
-          lineNumberStyle={{
-            color: "hsl(var(--muted-foreground))",
-            paddingRight: "1rem",
-            minWidth: "2.5rem",
-          }}
-          showLineNumbers={showLineNumbers}
-          style={oneLight}
+export const CodeBlock = memo(
+  ({
+    code,
+    language,
+    showLineNumbers = false,
+    className,
+    children,
+    ...props
+  }: CodeBlockProps) => {
+    const { resolvedTheme } = useTheme();
+    const syntaxStyle = resolvedTheme === "light" ? oneLight : oneDark;
+    const contextValue = useMemo(() => ({ code }), [code]);
+
+    return (
+      <CodeBlockContext.Provider value={contextValue}>
+        <div
+          className={cn(
+            "relative w-full overflow-hidden rounded-md border bg-background text-foreground",
+            className
+          )}
+          {...props}
         >
-          {code}
-        </SyntaxHighlighter>
-        <SyntaxHighlighter
-          className="hidden overflow-hidden dark:block"
-          codeTagProps={{
-            className: "font-mono text-sm",
-          }}
-          customStyle={{
-            margin: 0,
-            padding: "1rem",
-            fontSize: "0.875rem",
-            background: "hsl(var(--background))",
-            color: "hsl(var(--foreground))",
-          }}
-          language={language}
-          lineNumberStyle={{
-            color: "hsl(var(--muted-foreground))",
-            paddingRight: "1rem",
-            minWidth: "2.5rem",
-          }}
-          showLineNumbers={showLineNumbers}
-          style={oneDark}
-        >
-          {code}
-        </SyntaxHighlighter>
-        {children && (
-          <div className="absolute top-2 right-2 flex items-center gap-2">
-            {children}
+          <div className="relative">
+            <SyntaxHighlighter
+              className="overflow-hidden"
+              codeTagProps={CODE_TAG_PROPS}
+              customStyle={CUSTOM_STYLE}
+              language={language}
+              lineNumberStyle={LINE_NUMBER_STYLE}
+              showLineNumbers={showLineNumbers}
+              style={syntaxStyle}
+            >
+              {code}
+            </SyntaxHighlighter>
+            {children && (
+              <div className="absolute top-2 right-2 flex items-center gap-2">
+                {children}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-    </div>
-  </CodeBlockContext.Provider>
+        </div>
+      </CodeBlockContext.Provider>
+    );
+  }
 );
+
+CodeBlock.displayName = "CodeBlock";
 
 export type CodeBlockCopyButtonProps = ComponentProps<typeof Button> & {
   onCopy?: () => void;

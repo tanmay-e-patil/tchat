@@ -1,8 +1,9 @@
 "use client";
 
+import { splitMarkdownIntoBlocks } from "@/lib/chat/markdown-blocks";
 import { cn } from "@/lib/utils";
 import type { ComponentProps, HTMLAttributes } from "react";
-import { isValidElement, memo } from "react";
+import { isValidElement, memo, useMemo } from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
@@ -154,6 +155,18 @@ function parseIncompleteMarkdown(text: string): string {
 
 // Create a hardened version of ReactMarkdown
 const HardenedMarkdown = hardenReactMarkdown(ReactMarkdown);
+
+const REHYPE_PLUGINS: Options["rehypePlugins"] = [rehypeKatex];
+const REMARK_PLUGINS: Options["remarkPlugins"] = [remarkGfm, remarkMath];
+const DEFAULT_ALLOWED_PREFIXES = ["*"];
+
+const handleCopyError = () => {
+  console.error("Failed to copy code to clipboard");
+};
+
+const CODE_BLOCK_COPY_BUTTON = (
+  <CodeBlockCopyButton onError={handleCopyError} />
+);
 
 export type ResponseProps = HTMLAttributes<HTMLDivElement> & {
   options?: Options;
@@ -334,14 +347,57 @@ const components: Options["components"] = {
         code={code}
         language={language}
       >
-        <CodeBlockCopyButton
-          onCopy={() => console.log("Copied code to clipboard")}
-          onError={() => console.error("Failed to copy code to clipboard")}
-        />
+        {CODE_BLOCK_COPY_BUTTON}
       </CodeBlock>
     );
   },
 };
+
+type MarkdownBlockProps = {
+  content: string;
+  isLast: boolean;
+  shouldParseIncompleteMarkdown: boolean;
+  allowedImagePrefixes?: ResponseProps["allowedImagePrefixes"];
+  allowedLinkPrefixes?: ResponseProps["allowedLinkPrefixes"];
+  defaultOrigin?: ResponseProps["defaultOrigin"];
+  options?: Options;
+};
+
+const MarkdownBlock = memo(
+  ({
+    content,
+    isLast,
+    shouldParseIncompleteMarkdown,
+    allowedImagePrefixes,
+    allowedLinkPrefixes,
+    defaultOrigin,
+    options,
+  }: MarkdownBlockProps) => {
+    const parsedContent =
+      isLast && shouldParseIncompleteMarkdown
+        ? parseIncompleteMarkdown(content)
+        : content;
+
+    return (
+      <HardenedMarkdown
+        allowedImagePrefixes={allowedImagePrefixes ?? DEFAULT_ALLOWED_PREFIXES}
+        allowedLinkPrefixes={allowedLinkPrefixes ?? DEFAULT_ALLOWED_PREFIXES}
+        components={components}
+        defaultOrigin={defaultOrigin}
+        rehypePlugins={REHYPE_PLUGINS}
+        remarkPlugins={REMARK_PLUGINS}
+        {...options}
+      >
+        {parsedContent}
+      </HardenedMarkdown>
+    );
+  },
+  (prevProps, nextProps) =>
+    prevProps.content === nextProps.content &&
+    prevProps.isLast === nextProps.isLast
+);
+
+MarkdownBlock.displayName = "MarkdownBlock";
 
 export const Response = memo(
   ({
@@ -354,11 +410,10 @@ export const Response = memo(
     parseIncompleteMarkdown: shouldParseIncompleteMarkdown = true,
     ...props
   }: ResponseProps) => {
-    // Parse the children to remove incomplete markdown tokens if enabled
-    const parsedChildren =
-      typeof children === "string" && shouldParseIncompleteMarkdown
-        ? parseIncompleteMarkdown(children)
-        : children;
+    const blocks = useMemo(
+      () => (typeof children === "string" ? splitMarkdownIntoBlocks(children) : null),
+      [children]
+    );
 
     return (
       <div
@@ -368,17 +423,32 @@ export const Response = memo(
         )}
         {...props}
       >
-        <HardenedMarkdown
-          allowedImagePrefixes={allowedImagePrefixes ?? ["*"]}
-          allowedLinkPrefixes={allowedLinkPrefixes ?? ["*"]}
-          components={components}
-          defaultOrigin={defaultOrigin}
-          rehypePlugins={[rehypeKatex]}
-          remarkPlugins={[remarkGfm, remarkMath]}
-          {...options}
-        >
-          {parsedChildren}
-        </HardenedMarkdown>
+        {blocks ? (
+          blocks.map((block, index) => (
+            <MarkdownBlock
+              allowedImagePrefixes={allowedImagePrefixes}
+              allowedLinkPrefixes={allowedLinkPrefixes}
+              content={block}
+              defaultOrigin={defaultOrigin}
+              isLast={index === blocks.length - 1}
+              key={index}
+              options={options}
+              shouldParseIncompleteMarkdown={shouldParseIncompleteMarkdown}
+            />
+          ))
+        ) : (
+          <HardenedMarkdown
+            allowedImagePrefixes={allowedImagePrefixes ?? DEFAULT_ALLOWED_PREFIXES}
+            allowedLinkPrefixes={allowedLinkPrefixes ?? DEFAULT_ALLOWED_PREFIXES}
+            components={components}
+            defaultOrigin={defaultOrigin}
+            rehypePlugins={REHYPE_PLUGINS}
+            remarkPlugins={REMARK_PLUGINS}
+            {...options}
+          >
+            {children}
+          </HardenedMarkdown>
+        )}
       </div>
     );
   },

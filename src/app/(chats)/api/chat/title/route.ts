@@ -3,7 +3,7 @@ import { db } from "@/lib/db/db";
 import { google } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { chats, messages as _messages } from "@/lib/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { reserve } from "@/lib/usage/quota";
 
@@ -16,6 +16,7 @@ export const revalidate = 0;
 
 interface AIChatRequestProps {
   chatId: string;
+  firstMessage?: string;
 }
 
 export async function POST(req: Request) {
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
   }
   const userId = session.user.id;
 
-  const { chatId }: AIChatRequestProps = await req.json();
+  const { chatId, firstMessage }: AIChatRequestProps = await req.json();
   if (!chatId) {
     return NextResponse.json({ error: "chatId is required" }, { status: 400 });
   }
@@ -44,17 +45,20 @@ export async function POST(req: Request) {
     .select()
     .from(_messages)
     .where(eq(_messages.chatId, chatId))
+    .orderBy(asc(_messages.createdAt))
     .execute();
 
-  // Check if there are any messages
-  if (messages.length === 0) {
+  let conversationText: string;
+  if (messages.length > 0) {
+    // Format all messages for the title generation
+    conversationText = messages
+      .map((msg) => `${msg.role}: ${msg.content}`)
+      .join("\n");
+  } else if (typeof firstMessage === "string" && firstMessage.trim().length > 0) {
+    conversationText = `user: ${firstMessage.trim()}`;
+  } else {
     return new NextResponse("No messages found", { status: 400 });
   }
-
-  // Format all messages for the title generation
-  const conversationText = messages
-    .map((msg) => `${msg.role}: ${msg.content}`)
-    .join("\n");
 
   const systemPrompt = `Please create a title for this conversation based on the entire message thread.
 Conversation:
