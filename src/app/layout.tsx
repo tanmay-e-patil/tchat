@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Noto_Sans, Roboto } from "next/font/google";
+import { Geist, JetBrains_Mono, Roboto } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "sonner";
@@ -47,12 +47,16 @@ export const metadata: Metadata = {
   },
 };
 
-const notoSans = Noto_Sans({
-  weight: ["400", "700"],
+const geist = Geist({
   subsets: ["latin"],
   display: "swap",
-  preload: true,
-  fallback: ["system-ui", "arial"],
+  variable: "--font-geist-sans",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-jetbrains-mono",
 });
 
 const roboto = Roboto({
@@ -97,7 +101,7 @@ export default function RootLayout({
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
       </head>
       <body
-        className={`${notoSans.className} ${roboto.variable} antialiased h-screen overflow-hidden`}
+        className={`${geist.variable} ${jetbrainsMono.variable} ${roboto.variable} font-sans antialiased h-screen overflow-hidden`}
       >
         <ThemeProvider
           attribute="class"
