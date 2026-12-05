@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/db";
-import { google } from "@ai-sdk/google";
+import { getChatModel } from "@/lib/ai/model";
 import { generateText } from "ai";
 import { chats, messages as _messages } from "@/lib/db/schema";
 import { and, asc, eq } from "drizzle-orm";
@@ -80,7 +80,7 @@ Do not use punctuation at the end of the title.`;
 
   try {
     const result = await generateText({
-      model: google("gemini-3.5-flash-lite"),
+      model: getChatModel(),
       messages: [
         {
           role: "user",

@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/db";
-import { google } from "@ai-sdk/google";
+import { getChatModel } from "@/lib/ai/model";
+import { recordChatRequest } from "@/lib/observability/metrics";
 import {
   streamText,
   UIMessage,
@@ -163,7 +164,7 @@ export async function POST(req: Request) {
     let isUserMessageInserted = false;
 
     const result = streamText({
-      model: google("gemini-3.5-flash-lite"),
+      model: getChatModel(),
       messages: convertToModelMessages(messages),
       system: systemPrompt,
       abortSignal: req.signal,
@@ -182,8 +183,12 @@ export async function POST(req: Request) {
           });
         }
       },
-      onError: () => reservation.refund(),
+      onError: () => {
+        recordChatRequest(false);
+        return reservation.refund();
+      },
       onFinish: async () => {
+        recordChatRequest(true);
         if (!isUserMessageInserted) await reservation.refund();
       },
       // No refund on abort: Gemini has already billed the input tokens.

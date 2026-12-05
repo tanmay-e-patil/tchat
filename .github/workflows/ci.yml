@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tchat
+          POSTGRES_PASSWORD: tchat
+          POSTGRES_DB: tchat
+        ports:
+          - 54332:5432
+        options: >-
+          --health-cmd="pg_isready -U tchat -d tchat"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://tchat:tchat@127.0.0.1:54332/tchat
+      TEST_DATABASE_URL: postgresql://tchat:tchat@127.0.0.1:54332/tchat
+      DB_DRIVER: pg
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "latest"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck, lint, and unit tests
+        run: make test
+
+      - name: Build and check frontend bundle budget
+        run: |
+          bun run build
+          bun scripts/check-bundle-budget.ts
+
+      - name: Integration tests against Postgres 16
+        run: bun test src/lib/usage/quota.test.ts src/lib/chat/list.test.ts src/lib/db/devseed.test.ts

@@ -100,6 +100,29 @@ This project is built with:
 - **Next.js** - A modern React framework
 - **Better Auth** - For authentication
 - **Drizzle ORM** - For database management
-- **Neon Database** - PostgreSQL hosting
+- **Neon Database / PostgreSQL 16** - PostgreSQL hosting & local Docker dev DB
 - **Tailwind CSS** - For styling
 - **AI SDK** - For AI-powered conversations
+
+### Local Dev Stack, Testing & Tailscale Preview
+
+Run a fully isolated local stack (Postgres 16 on `127.0.0.1:54332`, migrations, deterministic seed data, and dev login) without needing Neon or Google OAuth credentials:
+
+```bash
+# Start Postgres, migrate, seed, build, and boot the preview server (Tailscale-aware)
+make preview
+# Or with Turbopack HMR:
+DEV_HMR=1 make preview
+```
+
+Dev login credentials: `dev@tchat.local` / `dev-password-1234`.
+
+Verification & performance commands:
+
+```bash
+make verify           # Typecheck, lint, unit tests, build, bundle budget, integration tests
+make test-e2e         # Playwright real-browser smoke suite (desktop + 390x844 mobile)
+make bench            # Hot-path microbenchmarks
+make perf             # Isolated temp-DB latency/SLO check (never mutates dev DB)
+make dev-down         # Stop local Postgres container
+```

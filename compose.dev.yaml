@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tchat-dev-postgres
+    environment:
+      POSTGRES_USER: tchat
+      POSTGRES_PASSWORD: tchat
+      POSTGRES_DB: tchat
+    ports:
+      - "127.0.0.1:54332:5432"
+    volumes:
+      - tchat_pg_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tchat -d tchat"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+
+volumes:
+  tchat_pg_dev_data:

@@ -1,6 +1,7 @@
 import { and, desc, eq, ilike, sql } from "drizzle-orm";
 import { db } from "@/lib/db/db";
 import { chats, type DrizzleChat } from "@/lib/db/schema";
+import { recordChatListQuery } from "@/lib/observability/metrics";
 
 export const CHAT_PAGE_SIZE = 50;
 
@@ -34,28 +35,36 @@ export async function listChats({
 }): Promise<ChatPage> {
   const after = cursor ? parseCursor(cursor) : null;
   const q = query?.trim();
+  const startedAt = performance.now();
 
-  const rows = await db
-    .select({
-      id: chats.id,
-      title: chats.title,
-      createdAt: chats.createdAt,
-      updatedAt: chats.updatedAt,
-      userId: chats.userId,
-      cursorTs: sql<string>`${chats.updatedAt}::text`,
-    })
-    .from(chats)
-    .where(
-      and(
-        eq(chats.userId, userId),
-        q ? ilike(chats.title, `%${escapeLike(q)}%`) : undefined,
-        after
-          ? sql`(${chats.updatedAt}, ${chats.id}) < (${after.updatedAt}::timestamp, ${after.id}::uuid)`
-          : undefined
+  let rows;
+  try {
+    rows = await db
+      .select({
+        id: chats.id,
+        title: chats.title,
+        createdAt: chats.createdAt,
+        updatedAt: chats.updatedAt,
+        userId: chats.userId,
+        cursorTs: sql<string>`${chats.updatedAt}::text`,
+      })
+      .from(chats)
+      .where(
+        and(
+          eq(chats.userId, userId),
+          q ? ilike(chats.title, `%${escapeLike(q)}%`) : undefined,
+          after
+            ? sql`(${chats.updatedAt}, ${chats.id}) < (${after.updatedAt}::timestamp, ${after.id}::uuid)`
+            : undefined
+        )
       )
-    )
-    .orderBy(desc(chats.updatedAt), desc(chats.id))
-    .limit(limit + 1);
+      .orderBy(desc(chats.updatedAt), desc(chats.id))
+      .limit(limit + 1);
+    recordChatListQuery(true, performance.now() - startedAt);
+  } catch (error) {
+    recordChatListQuery(false, performance.now() - startedAt);
+    throw error;
+  }
 
   const page = rows.slice(0, limit);
   const last = page.at(-1);
