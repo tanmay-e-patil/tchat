@@ -172,6 +172,24 @@ export async function saveLocalChats(chats: DrizzleChat[]): Promise<void> {
   }
 }
 
+export async function upsertLocalChats(chats: DrizzleChat[]): Promise<void> {
+  if (chats.length === 0) return;
+
+  try {
+    const db = await openDb();
+    if (!db) return;
+
+    const tx = db.transaction(CHATS_STORE, "readwrite");
+    const store = tx.objectStore(CHATS_STORE);
+    for (const chat of chats) {
+      store.put(toLocalChatRecord(chat));
+    }
+    await transactionDone(tx);
+  } catch {
+    // Gracefully ignore IndexedDB errors
+  }
+}
+
 export async function upsertLocalChat(chat: DrizzleChat): Promise<void> {
   try {
     const db = await openDb();

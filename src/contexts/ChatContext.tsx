@@ -19,12 +19,18 @@ import {
   saveLocalChats,
   saveLocalMessages,
   upsertLocalChat,
+  upsertLocalChats,
 } from "@/lib/chat/local-store";
+import { fetchChatPage, mergeChatLists } from "@/lib/chat/list-client";
 import { type StoredMessage, toUIMessage } from "@/lib/chat/messages";
 
 interface ChatContextType {
   userId: string;
   chats: DrizzleChat[];
+  hasMoreChats: boolean;
+  isLoadingMoreChats: boolean;
+  loadMoreChats: () => Promise<void>;
+  mergeChats: (chats: DrizzleChat[]) => void;
   activeChatId: string;
   messagesByChatId: Record<string, UIMessage[]>;
   searchQuery: string;
@@ -76,12 +82,14 @@ export function ChatProvider({
   children,
   userId,
   initialChats,
+  initialChatsCursor,
   initialNewChatId,
   initialMessagesByChatId,
 }: {
   children: React.ReactNode;
   userId: string;
   initialChats: DrizzleChat[];
+  initialChatsCursor: string | null;
   initialNewChatId: string;
   initialMessagesByChatId: Record<string, UIMessage[]>;
 }) {
@@ -95,6 +103,11 @@ export function ChatProvider({
     Record<string, UIMessage[]>
   >(initialMessagesByChatId);
   const [searchQuery, setSearchQuery] = useState("");
+  const [chatsCursor, setChatsCursor] = useState<string | null>(
+    initialChatsCursor
+  );
+  const [isLoadingMoreChats, setIsLoadingMoreChats] = useState(false);
+  const loadingMoreChatsRef = useRef(false);
 
   const chatsRef = useRef<DrizzleChat[]>(chats);
   chatsRef.current = chats;
@@ -114,9 +127,8 @@ export function ChatProvider({
 
   // Sync server-seeded chats and messages to IndexedDB on mount
   useEffect(() => {
-    if (initialChats.length > 0) {
-      void saveLocalChats(initialChats);
-    }
+    // Upsert only: the server sends one page, so absent chats aren't deleted.
+    void upsertLocalChats(initialChats);
     for (const [chatId, messages] of Object.entries(initialMessagesByChatId)) {
       void saveLocalMessages(chatId, messages);
     }
@@ -262,6 +274,28 @@ export function ChatProvider({
     },
     []
   );
+
+  const mergeChats = useCallback((incoming: DrizzleChat[]) => {
+    if (incoming.length === 0) return;
+    setChatsState((prev) => mergeChatLists(prev, incoming));
+    void upsertLocalChats(incoming);
+  }, []);
+
+  const loadMoreChats = useCallback(async () => {
+    if (!chatsCursor || loadingMoreChatsRef.current) return;
+    loadingMoreChatsRef.current = true;
+    setIsLoadingMoreChats(true);
+    try {
+      const page = await fetchChatPage({ cursor: chatsCursor });
+      mergeChats(page.chats);
+      setChatsCursor(page.nextCursor);
+    } catch {
+      toast.error("Failed to load more threads");
+    } finally {
+      loadingMoreChatsRef.current = false;
+      setIsLoadingMoreChats(false);
+    }
+  }, [chatsCursor, mergeChats]);
 
   const setChats = useCallback((newChats: DrizzleChat[]) => {
     setChatsState(newChats);
@@ -434,6 +468,10 @@ export function ChatProvider({
     () => ({
       userId,
       chats,
+      hasMoreChats: chatsCursor !== null,
+      isLoadingMoreChats,
+      loadMoreChats,
+      mergeChats,
       activeChatId,
       messagesByChatId,
       searchQuery,
@@ -453,6 +491,10 @@ export function ChatProvider({
     [
       userId,
       chats,
+      chatsCursor,
+      isLoadingMoreChats,
+      loadMoreChats,
+      mergeChats,
       activeChatId,
       messagesByChatId,
       searchQuery,

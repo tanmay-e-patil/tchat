@@ -9,10 +9,24 @@ type Policy = {
   origin: string;
 };
 
+const isDev = process.env.NODE_ENV === "development";
+
 const POLICY: Record<UsageBucket, Policy> = {
-  burst: { limit: 10, period: "1 minute", origin: "2000-01-01T00:00:00Z" },
-  chat_daily: { limit: 5, period: "1 day", origin: "2000-01-01T17:00:00Z" },
-  title_daily: { limit: 20, period: "1 day", origin: "2000-01-01T17:00:00Z" },
+  burst: {
+    limit: isDev ? 50 : 10,
+    period: "1 minute",
+    origin: "2000-01-01T00:00:00Z",
+  },
+  chat_daily: {
+    limit: isDev ? 50 : 5,
+    period: "1 day",
+    origin: "2000-01-01T17:00:00Z",
+  },
+  title_daily: {
+    limit: isDev ? 50 : 20,
+    period: "1 day",
+    origin: "2000-01-01T17:00:00Z",
+  },
 };
 
 export type MeteredAction = "chat" | "title";

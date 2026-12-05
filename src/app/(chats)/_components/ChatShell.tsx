@@ -1,11 +1,12 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { UIMessage } from "ai";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/db";
 import { chats, messages } from "@/lib/db/schema";
 import { toUIMessage } from "@/lib/chat/messages";
+import { listChats } from "@/lib/chat/list";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { ChatProvider } from "@/contexts/ChatContext";
 import { ChatWorkspace } from "./ChatWorkspace";
@@ -20,13 +21,17 @@ export async function ChatShell({ chatId }: { chatId?: string }) {
   }
   const userId = session.user.id;
 
-  const [userChats, chatMessages] = await Promise.all([
-    db
-      .select()
-      .from(chats)
-      .where(eq(chats.userId, userId))
-      .orderBy(desc(chats.updatedAt)),
-    chatId && UUID_RE.test(chatId)
+  const validChatId = chatId && UUID_RE.test(chatId) ? chatId : null;
+
+  const [firstPage, activeChatRows, chatMessages] = await Promise.all([
+    listChats({ userId }),
+    validChatId
+      ? db
+          .select()
+          .from(chats)
+          .where(and(eq(chats.id, validChatId), eq(chats.userId, userId)))
+      : [],
+    validChatId
       ? db
           .select({
             id: messages.id,
@@ -34,10 +39,20 @@ export async function ChatShell({ chatId }: { chatId?: string }) {
             content: messages.content,
           })
           .from(messages)
-          .where(and(eq(messages.chatId, chatId), eq(messages.userId, userId)))
+          .where(
+            and(eq(messages.chatId, validChatId), eq(messages.userId, userId))
+          )
           .orderBy(asc(messages.createdAt))
       : [],
   ]);
+
+  // An old thread opened by URL may sit beyond the first page; include it so
+  // the header title and sidebar highlight still work.
+  const userChats = [...firstPage.chats];
+  const activeChat = activeChatRows[0];
+  if (activeChat && !userChats.some((c) => c.id === activeChat.id)) {
+    userChats.push(activeChat);
+  }
 
   const initialMessagesByChatId: Record<string, UIMessage[]> =
     chatId && chatMessages.length > 0
@@ -49,6 +64,7 @@ export async function ChatShell({ chatId }: { chatId?: string }) {
       <ChatProvider
         userId={userId}
         initialChats={userChats}
+        initialChatsCursor={firstPage.nextCursor}
         initialNewChatId={crypto.randomUUID()}
         initialMessagesByChatId={initialMessagesByChatId}
       >
